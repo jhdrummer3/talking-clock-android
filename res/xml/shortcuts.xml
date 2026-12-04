@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="say" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/say_time" android:shortcutLongLabel="@string/say_time">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.jhdrummer3.talkingclock"
+            android:targetClass="io.github.jhdrummer3.talkingclock.SayActivity" />
+    </shortcut>
+</shortcuts>
