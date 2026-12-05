@@ -10,10 +10,13 @@ import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 import android.text.format.DateFormat;
 
@@ -44,7 +47,22 @@ final class Clock {
     static final String[][] CHIMES = {
         {"off", "Off"}, {"hour", "Every hour"}, {"half", "Every half hour"}, {"quarter", "Every quarter hour"}};
     static final String[][] STYLES = {
-        {"speak", "Say the time"}, {"chime", "Westminster chime"}, {"both", "Chime, then say the time"}};
+        {"speak", "Say the time"}, {"chime", "Chime"}, {"both", "Chime, then say the time"}};
+
+    /** Sound packs: a chime and an alarm sound that go together. A pack's
+     *  chime and alarm sound have the pack's own name, except Standard's:
+     *  the Westminster chime and the phone's own alarm sound. */
+    static final String[][] PACKS = {
+        {"standard", "Standard"}, {"grandfather", "Grandfather clock"}, {"church", "Church bells"},
+        {"cuckoo", "Cuckoo clock"}, {"farmyard", "Farmyard"}, {"digital", "Digital"}, {"calm", "Calm"}};
+    static final String[][] CHIME_SOUNDS = {
+        {"westminster", "Westminster chime"}, {"grandfather", "Grandfather clock"},
+        {"church", "Church bell"}, {"cuckoo", "Cuckoo clock"}, {"farmyard", "Cow bell"},
+        {"digital", "Digital watch beep"}, {"calm", "Singing bowl"}};
+    static final String[][] ALARM_SOUNDS = {
+        {"phone", "The phone's alarm sound"}, {"grandfather", "Wind-up alarm clock"},
+        {"church", "Church bells ringing"}, {"cuckoo", "Cuckoo clock"}, {"farmyard", "Rooster"},
+        {"digital", "Digital watch alarm"}, {"calm", "Blackbird singing"}};
 
     /** An alarm that fell due while the phone was off still rings, if that
      *  was no longer ago than this. A little over an hour, so that on the
@@ -64,15 +82,65 @@ final class Clock {
         return list[0][1];
     }
 
-    static int index(String[][] list, String key) {
-        for (int i = 0; i < list.length; i++) if (list[i][0].equals(key)) return i;
-        return 0;
-    }
-
     static String[] labels(String[][] list) {
         String[] out = new String[list.length];
         for (int i = 0; i < list.length; i++) out[i] = list[i][1];
         return out;
+    }
+
+    // ---------- sound packs ----------
+
+    static String packChime(String pack) {
+        return "standard".equals(pack) ? "westminster" : pack;
+    }
+
+    static String packAlarm(String pack) {
+        return "standard".equals(pack) ? "phone" : pack;
+    }
+
+    /** The pack whose chime and alarm sound are both chosen, or null when
+     *  they come from different packs. */
+    static String packOf(JSONObject d) {
+        for (String[] p : PACKS) {
+            if (packChime(p[0]).equals(d.optString("chime_sound"))
+                && packAlarm(p[0]).equals(d.optString("alarm_sound"))) return p[0];
+        }
+        return null;
+    }
+
+    /** The one strike (or ring) of a chime sound, or 0 for Westminster,
+     *  which is made on the phone. */
+    static int chimeRes(String sound) {
+        switch (sound) {
+            case "grandfather": return R.raw.chime_grandfather;
+            case "church": return R.raw.chime_church;
+            case "cuckoo": return R.raw.chime_cuckoo;
+            case "farmyard": return R.raw.chime_farmyard;
+            case "digital": return R.raw.chime_digital;
+            case "calm": return R.raw.chime_calm;
+            default: return 0;
+        }
+    }
+
+    /** The alarm sounds to try, in order: the chosen one, then the
+     *  phone's own (when a sound from this app can't be played). */
+    static Uri[] alarmUris(Context c, String sound) {
+        int res;
+        switch (sound) {
+            case "grandfather": res = R.raw.alarm_grandfather; break;
+            case "church": res = R.raw.alarm_church; break;
+            case "cuckoo": res = R.raw.alarm_cuckoo; break;
+            case "farmyard": res = R.raw.alarm_farmyard; break;
+            case "digital": res = R.raw.alarm_digital; break;
+            case "calm": res = R.raw.alarm_calm; break;
+            default: res = 0;
+        }
+        return new Uri[]{
+            res == 0 ? null : Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + c.getPackageName() + "/" + res),
+            RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)};
     }
 
     // ---------- settings, alarms and timers ----------
@@ -92,6 +160,10 @@ final class Clock {
         }
         def(d, "chime", "off");
         def(d, "style", "speak");
+        def(d, "chime_sound", "westminster");
+        def(d, "alarm_sound", "phone");
+        known(d, "chime_sound", CHIME_SOUNDS);
+        known(d, "alarm_sound", ALARM_SOUNDS);
         def(d, "hour24", DateFormat.is24HourFormat(c));
         def(d, "quiet", true);
         def(d, "quiet_from", "22:00");
@@ -114,6 +186,13 @@ final class Clock {
 
     private static void def(JSONObject d, String k, Object v) {
         if (!d.has(k)) put(d, k, v);
+    }
+
+    /** A choice this version doesn't know goes back to the first one. */
+    private static void known(JSONObject d, String k, String[][] list) {
+        String v = d.optString(k);
+        for (String[] p : list) if (p[0].equals(v)) return;
+        put(d, k, list[0][0]);
     }
 
     static void put(JSONObject o, String k, Object v) {

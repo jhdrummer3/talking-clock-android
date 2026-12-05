@@ -23,9 +23,10 @@ Putting it on your phone
 
 What it does (the same as the Talking Clock on Sona)
 - Chimes every hour, half hour or quarter hour, as the spoken time, a
-  Westminster chime (like Big Ben), or the chime then the time. Quiet
-  hours keep it silent at night. Chimes start off: turn them on in
-  Clock settings.
+  chime, or the chime then the time. Quiet hours keep it silent at
+  night. Chimes start off: turn them on in Clock settings.
+- Seven sound packs, each with a chime and an alarm sound (see Sound
+  packs below).
 - Alarms with a name, repeating once, every day, on weekdays, on
   weekends, or one day of the week.
 - Timers, for example 20 minutes, or 1.5.
@@ -52,8 +53,32 @@ Say the time anywhere (like Control+Alt+K on Sona)
 - Or touch and hold the Talking Clock icon and choose Say the time.
   That can also be dragged to the home screen.
 
+Sound packs (new in 1.1)
+Choose one in Clock settings, under "Sound pack". It sets the chime
+and the alarm sound together. "Chime sound" and "Alarm sound" can also
+be chosen one at a time, from any pack: the pack then says "your own
+mix". "Play a chime now" and "Play the alarm sound for 5 seconds" try
+them out.
+- Standard: the Westminster chime (like Big Ben) and the phone's own
+  alarm sound. This is how Talking Clock 1.0 sounded, and it stays
+  the choice until you change it.
+- Grandfather clock: a pendulum clock strikes, and an old wind-up
+  alarm clock rings.
+- Church bells: a church bell strikes, and church bells ring.
+- Cuckoo clock: the cuckoo calls, and a cuckoo clock calls for the
+  alarm.
+- Farmyard: a cow bell clanks, and a rooster crows.
+- Digital: a digital watch beeps, and a digital watch alarm beeps.
+- Calm: a singing bowl rings once, and a blackbird sings.
+On the hour, the chimes strike the hour: three times at three o'clock,
+twelve at noon. At the quarter and half hours they strike once. The
+Westminster chime plays its tune, then strikes the hour. The singing
+bowl rings once, at any time.
+
 Sound
-- Alarms and timers use the phone's alarm volume and alarm sound.
+- Alarms and timers use the phone's alarm volume. The sound is the
+  one in your sound pack. If it can't be played, the phone's own alarm
+  sound plays instead.
 - Chimes and the spoken time use the accessibility volume (TalkBack's
   volume, when TalkBack is on).
 - The voice is the phone's text-to-speech voice.
@@ -64,4 +89,18 @@ makes build/TalkingClock.apk. It is signed with release.keystore,
 which is kept private and never published: phones only accept updates
 signed with the same key.
 
-Copyright (C) 2026 Josh. GPL-3.0-or-later (see LICENSE).
+Where the sounds come from
+All are free for anyone to use (CC0, public domain). They were trimmed,
+faded and evened out in loudness for the app.
+- From BigSoundBank (bigsoundbank.com), by Joseph Sardin, CC0:
+  1 pendulum chime (3360), Mechanical alarm clock ring 1 (2657),
+  Church bell (0135), 4 church bells (0829), Song of rooster (0283),
+  Cock song 1 (0440), Digital watch beep 1 (2254), Digital watch alarm
+  (2256), Tibetan bowl struck (1110), Common blackbird 3 and 13 (3476,
+  3486).
+- From Freesound (freesound.org), CC0: "Cuckoo Clock.wav" by
+  DiArchangeli (sound 128177), and "Cow Bells 01.wav" by LilMati
+  (sound 481151).
+
+Copyright (C) 2026 Josh. GPL-3.0-or-later (see LICENSE). The sounds
+are CC0, as above.

@@ -1,14 +1,21 @@
-// Talking Clock for Android: the Westminster chime (like Big Ben), made
-// on the phone from plucked bell notes, the same tune and timing as the
-// chime in Sona's Talking Clock.
+// Talking Clock for Android: the chimes. The Westminster chime (like Big
+// Ben) is made on the phone from plucked bell notes, the same tune and
+// timing as the chime in Sona's Talking Clock. The other chimes come from
+// a sound pack: on the hour they strike the hour (a cuckoo calls three
+// times at three o'clock), and at the other times they strike once.
 //
 // Copyright (C) 2026 Josh. GPL-3.0-or-later.
 
 package io.github.jhdrummer3.talkingclock;
 
+import android.content.Context;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Random;
 
 final class Chime {
@@ -70,9 +77,66 @@ final class Chime {
         return n;
     }
 
-    /** Play the chime and wait for it to finish (or be stopped). */
-    static void play(int minute, int hour, int usage) {
-        short[] pcm = make(minute, hour);
+    /** How far apart one chime sound's strikes are, in seconds. 0: it
+     *  rings once, whatever the time (the singing bowl). */
+    static double spacing(String sound) {
+        switch (sound) {
+            case "grandfather": return 1.8;
+            case "church": return 2.0;
+            case "cuckoo": return 1.0;
+            case "farmyard": return 1.2;
+            case "digital": return 0.7;
+            default: return 0;
+        }
+    }
+
+    /** A sound pack's chime: on the hour the hour's strikes, otherwise
+     *  one. Null if its sound couldn't be read. */
+    static short[] struck(Context c, String sound, int minute, int hour) {
+        short[] one = wav(c, Clock.chimeRes(sound));
+        if (one == null) return null;
+        double gap = spacing(sound);
+        int times = gap > 0 && minute == 0 ? (hour % 12 == 0 ? 12 : hour % 12) : 1;
+        int step = (int) (gap * RATE);
+        int[] mix = new int[step * (times - 1) + one.length];
+        for (int t = 0; t < times; t++) {
+            for (int i = 0; i < one.length; i++) mix[t * step + i] += one[i];
+        }
+        short[] pcm = new short[mix.length];
+        for (int i = 0; i < mix.length; i++) pcm[i] = (short) Math.max(-32767, Math.min(32767, mix[i]));
+        return pcm;
+    }
+
+    /** The sound in a WAV file from the app (16-bit, one channel, at RATE,
+     *  the way the chime sounds were made), or null. */
+    static short[] wav(Context c, int res) {
+        if (res == 0) return null;
+        try (InputStream in = c.getResources().openRawResource(res)) {
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) all.write(buf, 0, n);
+            ByteBuffer b = ByteBuffer.wrap(all.toByteArray()).order(ByteOrder.LITTLE_ENDIAN);
+            int pos = 12;                                   // after "RIFF", its size, "WAVE"
+            while (pos + 8 <= b.limit()) {
+                int size = b.getInt(pos + 4);
+                if (b.get(pos) == 'd' && b.get(pos + 1) == 'a' && b.get(pos + 2) == 't' && b.get(pos + 3) == 'a') {
+                    int n = Math.min(size, b.limit() - pos - 8) / 2;
+                    short[] pcm = new short[n];
+                    for (int i = 0; i < n; i++) pcm[i] = b.getShort(pos + 8 + i * 2);
+                    return pcm;
+                }
+                if (size < 0) return null;
+                pos += 8 + size + (size & 1);
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** Play the chime in the chosen sound and wait for it to finish (or
+     *  be stopped). */
+    static void play(Context c, String sound, int minute, int hour, int usage) {
+        short[] pcm = "westminster".equals(sound) ? null : struck(c, sound, minute, hour);
+        if (pcm == null) pcm = make(minute, hour);
         AudioTrack t;
         try {
             t = new AudioTrack.Builder()

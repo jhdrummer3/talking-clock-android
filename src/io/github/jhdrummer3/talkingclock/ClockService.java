@@ -18,7 +18,6 @@ import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
-import android.media.RingtoneManager;
 import android.media.ToneGenerator;
 import android.net.Uri;
 import android.os.Build;
@@ -167,10 +166,11 @@ public class ClockService extends Service {
         chiming = true;
         JSONObject d = Clock.load(this);
         String style = d.optString("style", "speak");
+        String sound = d.optString("chime_sound");
         boolean h24 = d.optBoolean("hour24");
         new Thread(() -> {
             if (style.equals("chime") || style.equals("both")) {
-                Chime.play(minute, hour, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY);
+                Chime.play(this, sound, minute, hour, AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY);
             }
             h.post(() -> {
                 if (current == null && (style.equals("speak") || style.equals("both"))) {
@@ -243,12 +243,8 @@ public class ClockService extends Service {
 
     private void startSound() {
         vibrate(true);
-        Uri[] tries = {
-            RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)};
-        for (Uri u : tries) {
+        // The sound pack's alarm sound, or the phone's own.
+        for (Uri u : Clock.alarmUris(this, Clock.load(this).optString("alarm_sound"))) {
             if (u == null) continue;
             MediaPlayer mp = new MediaPlayer();
             try {

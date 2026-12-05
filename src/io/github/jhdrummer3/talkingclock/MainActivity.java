@@ -19,6 +19,7 @@ import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -128,6 +129,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         h.removeCallbacks(tick);
+        stopPreview();
         super.onPause();
     }
 
@@ -286,11 +288,16 @@ public class MainActivity extends Activity {
         List<String[]> rows = new ArrayList<>();
         rows.add(new String[]{"chime", "Chimes: " + Clock.name(Clock.CHIMES, d.optString("chime"))});
         rows.add(new String[]{"style", "Chimes are: " + Clock.name(Clock.STYLES, d.optString("style"))});
+        String pack = Clock.packOf(d);
+        rows.add(new String[]{"pack", "Sound pack: " + (pack == null ? "your own mix" : Clock.name(Clock.PACKS, pack))});
+        rows.add(new String[]{"chime_sound", "Chime sound: " + Clock.name(Clock.CHIME_SOUNDS, d.optString("chime_sound"))});
+        rows.add(new String[]{"alarm_sound", "Alarm sound: " + Clock.name(Clock.ALARM_SOUNDS, d.optString("alarm_sound"))});
         rows.add(new String[]{"quiet", "Quiet hours: " + (d.optBoolean("quiet") ? "on, from " + from + " to " + to : "off")});
         rows.add(new String[]{"quiet_from", "Quiet hours start at " + from});
         rows.add(new String[]{"quiet_to", "Quiet hours end at " + to});
         rows.add(new String[]{"hour24", "Time is said in: " + (h24 ? "24-hour time" : "12-hour time")});
         rows.add(new String[]{"test", "Play a chime now, to try it"});
+        rows.add(new String[]{"test_alarm", "Play the alarm sound for 5 seconds, to try it"});
         return rows;
     }
 
@@ -387,8 +394,10 @@ public class MainActivity extends Activity {
     // ---------- boxes that ask ----------
 
     private void choose(String title, String[][] options, String current, Consumer<String> got) {
+        int at = -1;                        // none ticked, if current isn't one of them
+        for (int i = 0; i < options.length; i++) if (options[i][0].equals(current)) at = i;
         new AlertDialog.Builder(this).setTitle(title)
-            .setSingleChoiceItems(Clock.labels(options), Clock.index(options, current), (dlg, which) -> {
+            .setSingleChoiceItems(Clock.labels(options), at, (dlg, which) -> {
                 dlg.dismiss();
                 got.accept(options[which][0]);
             })
@@ -464,6 +473,18 @@ public class MainActivity extends Activity {
             case "style":
                 choose("Chimes are", Clock.STYLES, d.optString("style"), v -> set(key, v));
                 break;
+            case "pack":
+                choose("Sound pack", Clock.PACKS, String.valueOf(Clock.packOf(d)), this::setPack);
+                break;
+            case "chime_sound":
+                choose("Chime sound", Clock.CHIME_SOUNDS, d.optString(key), v -> set(key, v));
+                break;
+            case "alarm_sound":
+                choose("Alarm sound", Clock.ALARM_SOUNDS, d.optString(key), v -> set(key, v));
+                break;
+            case "test_alarm":
+                previewAlarm();
+                break;
             case "quiet":
             case "hour24":
                 set(key, !d.optBoolean(key));
@@ -492,14 +513,64 @@ public class MainActivity extends Activity {
         say(rowText(settingRows(d), key));
     }
 
+    /** Both sounds of a sound pack at once. */
+    private void setPack(String pack) {
+        JSONObject d = Clock.load(this);
+        Clock.put(d, "chime_sound", Clock.packChime(pack));
+        Clock.put(d, "alarm_sound", Clock.packAlarm(pack));
+        Clock.save(this, d);
+        refresh();
+        say("Sound pack: " + Clock.name(Clock.PACKS, pack) + ". Chime: "
+            + Clock.name(Clock.CHIME_SOUNDS, d.optString("chime_sound")) + ". Alarm: "
+            + Clock.name(Clock.ALARM_SOUNDS, d.optString("alarm_sound")) + ".");
+    }
+
+    // ---------- trying the alarm sound ----------
+
+    private MediaPlayer preview;
+    private final Runnable endPreview = this::stopPreview;
+
+    /** The alarm sound for 5 seconds, at the alarm volume. */
+    private void previewAlarm() {
+        stopPreview();
+        for (Uri u : Clock.alarmUris(this, Clock.load(this).optString("alarm_sound"))) {
+            if (u == null) continue;
+            MediaPlayer mp = new MediaPlayer();
+            try {
+                mp.setAudioAttributes(Clock.attrs(AudioAttributes.USAGE_ALARM));
+                mp.setDataSource(this, u);
+                mp.setLooping(true);
+                mp.prepare();
+                mp.start();
+                preview = mp;
+                h.postDelayed(endPreview, 5000);
+                return;
+            } catch (Exception e) {
+                mp.release();
+            }
+        }
+        say("The alarm sound couldn't be played.");
+    }
+
+    private void stopPreview() {
+        h.removeCallbacks(endPreview);
+        if (preview == null) return;
+        try {
+            preview.stop();
+        } catch (Exception ignored) { }
+        preview.release();
+        preview = null;
+    }
+
     /** A short quarter-hour chime, and the real time. */
     private void tryChime(JSONObject d) {
         String style = d.optString("style");
+        String sound = d.optString("chime_sound");
         java.time.LocalTime now = java.time.LocalTime.now();
         boolean h24 = d.optBoolean("hour24");
         new Thread(() -> {
             if (style.equals("chime") || style.equals("both")) {
-                Chime.play(15, now.getHour(), AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY);
+                Chime.play(this, sound, 15, now.getHour(), AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY);
             }
             if (style.equals("speak") || style.equals("both")) {
                 Speaker.say(this, "It's " + Clock.timeWords(now.getHour(), now.getMinute(), h24) + ".",
