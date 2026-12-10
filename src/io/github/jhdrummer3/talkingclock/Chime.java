@@ -11,12 +11,16 @@ package io.github.jhdrummer3.talkingclock;
 import android.content.Context;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
+import android.media.MediaPlayer;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 final class Chime {
     static final int RATE = 22050;
@@ -27,6 +31,8 @@ final class Chime {
         {GS4, FS4, E4, B3}, {E4, GS4, FS4, B3}, {E4, FS4, GS4, E4}, {GS4, E4, FS4, B3}, {B3, FS4, GS4, E4}};
 
     private static volatile AudioTrack playing;
+    private static volatile MediaPlayer playingMedia;
+    private static volatile CountDownLatch mediaLatch;
     private static volatile boolean stopped;
 
     private Chime() { }
@@ -135,6 +141,13 @@ final class Chime {
     /** Play the chime in the chosen sound and wait for it to finish (or
      *  be stopped). */
     static void play(Context c, String sound, int minute, int hour, int usage) {
+        if (!"westminster".equals(sound) && Clock.chimeRes(sound) == 0) {
+            File custom = Clock.customChimeFile(c, sound);
+            if (custom != null && custom.isFile()) {
+                playFile(custom, usage);
+                return;
+            }
+        }
         short[] pcm = "westminster".equals(sound) ? null : struck(c, sound, minute, hour);
         if (pcm == null) pcm = make(minute, hour);
         AudioTrack t;
@@ -166,7 +179,47 @@ final class Chime {
         }
     }
 
+    private static void playFile(File file, int usage) {
+        MediaPlayer mp = new MediaPlayer();
+        CountDownLatch done = new CountDownLatch(1);
+        stopped = false;
+        playingMedia = mp;
+        mediaLatch = done;
+        try {
+            mp.setAudioAttributes(Clock.attrs(usage));
+            mp.setDataSource(file.getAbsolutePath());
+            mp.setOnCompletionListener(m -> done.countDown());
+            mp.setOnErrorListener((m, what, extra) -> {
+                done.countDown();
+                return true;
+            });
+            mp.prepare();
+            if (!stopped) {
+                mp.start();
+                done.await(60, TimeUnit.SECONDS);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            playingMedia = null;
+            mediaLatch = null;
+            try {
+                mp.stop();
+            } catch (Exception ignored) { }
+            try {
+                mp.release();
+            } catch (Exception ignored) { }
+        }
+    }
+
     static void stop() {
         stopped = true;
+        CountDownLatch latch = mediaLatch;
+        if (latch != null) latch.countDown();
+        MediaPlayer mp = playingMedia;
+        if (mp != null) {
+            try {
+                mp.stop();
+            } catch (Exception ignored) { }
+        }
     }
 }

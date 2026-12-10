@@ -249,7 +249,8 @@ public class ClockService extends Service {
             MediaPlayer mp = new MediaPlayer();
             try {
                 mp.setAudioAttributes(Clock.attrs(AudioAttributes.USAGE_ALARM));
-                mp.setDataSource(this, u);
+                if ("file".equals(u.getScheme())) mp.setDataSource(u.getPath());
+                else mp.setDataSource(this, u);
                 mp.setLooping(true);
                 mp.prepare();
                 mp.start();

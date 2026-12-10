@@ -75,6 +75,15 @@ twelve at noon. At the quarter and half hours they strike once. The
 Westminster chime plays its tune, then strikes the hour. The singing
 bowl rings once, at any time.
 
+Custom sounds (new in 1.2)
+- Choose "Add a custom chime from your phone" in Clock settings to pick
+  any audio file from your phone and set it as your chime.
+- You can also push custom chime_<id>.wav, alarm_<id>.ogg and
+  <id>.json files from Sona (sona-clock-android-push) into
+  /sdcard/Android/data/io.github.jhdrummer3.talkingclock/files/sounds/.
+- Use "Remove a custom sound" in Clock settings to delete any added
+  custom sound.
+
 Sound
 - Alarms and timers use the phone's alarm volume. The sound is the
   one in your sound pack. If it can't be played, the phone's own alarm

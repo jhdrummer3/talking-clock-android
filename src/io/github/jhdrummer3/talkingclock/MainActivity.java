@@ -53,6 +53,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 public class MainActivity extends Activity {
+    private static final int REQ_PICK_CHIME = 101;
     private LinearLayout body, problems, settingsBox, alarmsBox;
     private TextView status;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -116,6 +117,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Clock.syncExternalSounds(this);
+        Clock.applyPendingImportSettings(this);
         Clock.process(this, 0, false);
         ClockService s = ClockService.running;
         if (s != null && s.current != null) {
@@ -288,14 +291,18 @@ public class MainActivity extends Activity {
         List<String[]> rows = new ArrayList<>();
         rows.add(new String[]{"chime", "Chimes: " + Clock.name(Clock.CHIMES, d.optString("chime"))});
         rows.add(new String[]{"style", "Chimes are: " + Clock.name(Clock.STYLES, d.optString("style"))});
-        String pack = Clock.packOf(d);
-        rows.add(new String[]{"pack", "Sound pack: " + (pack == null ? "your own mix" : Clock.name(Clock.PACKS, pack))});
-        rows.add(new String[]{"chime_sound", "Chime sound: " + Clock.name(Clock.CHIME_SOUNDS, d.optString("chime_sound"))});
-        rows.add(new String[]{"alarm_sound", "Alarm sound: " + Clock.name(Clock.ALARM_SOUNDS, d.optString("alarm_sound"))});
+        String pack = Clock.packOf(this, d);
+        rows.add(new String[]{"pack", "Sound pack: " + (pack == null ? "your own mix" : Clock.name(Clock.packs(this), pack))});
+        rows.add(new String[]{"chime_sound", "Chime sound: " + Clock.name(Clock.chimeSounds(this), d.optString("chime_sound"))});
+        rows.add(new String[]{"alarm_sound", "Alarm sound: " + Clock.name(Clock.alarmSounds(this), d.optString("alarm_sound"))});
         rows.add(new String[]{"quiet", "Quiet hours: " + (d.optBoolean("quiet") ? "on, from " + from + " to " + to : "off")});
         rows.add(new String[]{"quiet_from", "Quiet hours start at " + from});
         rows.add(new String[]{"quiet_to", "Quiet hours end at " + to});
         rows.add(new String[]{"hour24", "Time is said in: " + (h24 ? "24-hour time" : "12-hour time")});
+        rows.add(new String[]{"add_chime", "Add a custom chime from your phone"});
+        if (Clock.customSounds(this).length > 0) {
+            rows.add(new String[]{"remove_custom", "Remove a custom sound"});
+        }
         rows.add(new String[]{"test", "Play a chime now, to try it"});
         rows.add(new String[]{"test_alarm", "Play the alarm sound for 5 seconds, to try it"});
         return rows;
@@ -474,13 +481,24 @@ public class MainActivity extends Activity {
                 choose("Chimes are", Clock.STYLES, d.optString("style"), v -> set(key, v));
                 break;
             case "pack":
-                choose("Sound pack", Clock.PACKS, String.valueOf(Clock.packOf(d)), this::setPack);
+                choose("Sound pack", Clock.packs(this), String.valueOf(Clock.packOf(this, d)), this::setPack);
                 break;
             case "chime_sound":
-                choose("Chime sound", Clock.CHIME_SOUNDS, d.optString(key), v -> set(key, v));
+                choose("Chime sound", Clock.chimeSounds(this), d.optString(key), v -> set(key, v));
                 break;
             case "alarm_sound":
-                choose("Alarm sound", Clock.ALARM_SOUNDS, d.optString(key), v -> set(key, v));
+                choose("Alarm sound", Clock.alarmSounds(this), d.optString(key), v -> set(key, v));
+                break;
+            case "add_chime":
+                pickCustomAudio();
+                break;
+            case "remove_custom":
+                String[][] custom = Clock.customSounds(this);
+                if (custom.length == 0) {
+                    say("No custom sounds are installed.");
+                } else {
+                    choose("Remove a custom sound", custom, null, this::removeCustom);
+                }
                 break;
             case "test_alarm":
                 previewAlarm();
@@ -520,9 +538,50 @@ public class MainActivity extends Activity {
         Clock.put(d, "alarm_sound", Clock.packAlarm(pack));
         Clock.save(this, d);
         refresh();
-        say("Sound pack: " + Clock.name(Clock.PACKS, pack) + ". Chime: "
-            + Clock.name(Clock.CHIME_SOUNDS, d.optString("chime_sound")) + ". Alarm: "
-            + Clock.name(Clock.ALARM_SOUNDS, d.optString("alarm_sound")) + ".");
+        say("Sound pack: " + Clock.name(Clock.packs(this), pack) + ". Chime: "
+            + Clock.name(Clock.chimeSounds(this), d.optString("chime_sound")) + ". Alarm: "
+            + Clock.name(Clock.alarmSounds(this), d.optString("alarm_sound")) + ".");
+    }
+
+    private void pickCustomAudio() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("audio/*");
+        try {
+            startActivityForResult(i, REQ_PICK_CHIME);
+        } catch (Exception e) {
+            say("No file picker was found on this phone.");
+        }
+    }
+
+    private void removeCustom(String soundKey) {
+        String label = Clock.name(Clock.customSounds(this), soundKey);
+        if (Clock.deleteCustomSound(this, soundKey)) {
+            JSONObject d = Clock.load(this);
+            Clock.save(this, d);
+            Clock.schedule(this);
+            refresh();
+            say("Removed " + label + ".");
+        } else {
+            say("Could not remove " + label + ".");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_PICK_CHIME || res != RESULT_OK || data == null || data.getData() == null) return;
+        String key = Clock.importCustomChime(this, data.getData());
+        if (key == null) {
+            say("Could not add that audio file.");
+            return;
+        }
+        JSONObject d = Clock.load(this);
+        Clock.put(d, "chime_sound", key);
+        Clock.save(this, d);
+        Clock.schedule(this);
+        refresh();
+        say("Added custom chime: " + Clock.name(Clock.chimeSounds(this), key) + ".");
     }
 
     // ---------- trying the alarm sound ----------
@@ -538,7 +597,8 @@ public class MainActivity extends Activity {
             MediaPlayer mp = new MediaPlayer();
             try {
                 mp.setAudioAttributes(Clock.attrs(AudioAttributes.USAGE_ALARM));
-                mp.setDataSource(this, u);
+                if ("file".equals(u.getScheme())) mp.setDataSource(u.getPath());
+                else mp.setDataSource(this, u);
                 mp.setLooping(true);
                 mp.prepare();
                 mp.start();
